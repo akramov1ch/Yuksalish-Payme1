@@ -131,6 +131,44 @@ func extractMerchantTransID(jsonReq ClickRequestJSON, paramsMap map[string]inter
 	return finalMerchantTransID
 }
 
+func ensurePrepareParams(existing map[string]string, configuredServiceID string, requestServiceID int64) map[string]string {
+	params := map[string]string{}
+	for k, v := range existing {
+		params[k] = v
+	}
+
+	branchID := strings.TrimSpace(params["branch_id"])
+	clickServiceID := strings.TrimSpace(params["click_service_id"])
+
+	if branchID == "" {
+		if clickServiceID != "" {
+			branchID = clickServiceID
+		} else if strings.TrimSpace(configuredServiceID) != "" {
+			branchID = strings.TrimSpace(configuredServiceID)
+		} else if requestServiceID != 0 {
+			branchID = strconv.FormatInt(requestServiceID, 10)
+		}
+	}
+
+	if clickServiceID == "" {
+		if branchID != "" {
+			clickServiceID = branchID
+		} else if strings.TrimSpace(configuredServiceID) != "" {
+			clickServiceID = strings.TrimSpace(configuredServiceID)
+		} else if requestServiceID != 0 {
+			clickServiceID = strconv.FormatInt(requestServiceID, 10)
+		}
+	}
+
+	if branchID != "" {
+		params["branch_id"] = branchID
+	}
+	if clickServiceID != "" {
+		params["click_service_id"] = clickServiceID
+	}
+	return params
+}
+
 func extractAmountFloat(jsonReq ClickRequestJSON, paramsMap map[string]interface{}) float32 {
 	finalAmount := jsonReq.Amount
 	if finalAmount != 0 {
@@ -171,9 +209,10 @@ func extractAmountFloat(jsonReq ClickRequestJSON, paramsMap map[string]interface
 // md5(click_paydoc_id + attempt_trans_id + service_id + SECRET_KEY + contract + amount + action + sign_time)
 //
 // Complete action=2 uchun amaliyotda ko‘p uchraydigan variantlar:
-//  A) md5(click_paydoc_id + attempt_trans_id + service_id + SECRET_KEY + contract + merchant_prepare_id + amount + action + sign_time)
-//  B) md5(click_paydoc_id + attempt_trans_id + service_id + SECRET_KEY + contract + amount + action + sign_time)  (ba’zi joylarda mp_id kirmaydi)
-//  C) legacy fallback: md5(id + service_id + SECRET_KEY + contract + amount + action + sign_time), id ∈ {attempt, click_trans, click_paydoc}
+//
+//	A) md5(click_paydoc_id + attempt_trans_id + service_id + SECRET_KEY + contract + merchant_prepare_id + amount + action + sign_time)
+//	B) md5(click_paydoc_id + attempt_trans_id + service_id + SECRET_KEY + contract + amount + action + sign_time)  (ba’zi joylarda mp_id kirmaydi)
+//	C) legacy fallback: md5(id + service_id + SECRET_KEY + contract + amount + action + sign_time), id ∈ {attempt, click_trans, click_paydoc}
 //
 // Eslatma: Action mapping sizda 1=Prepare, 2=Complete.
 func (h *RPCHandler) verifySign(jsonReq ClickRequestJSON, paramsMap map[string]interface{}) bool {
@@ -465,9 +504,7 @@ func (h *RPCHandler) HandleClickRequest(c *gin.Context) {
 	} else if jsonReq.Action == 1 { // Prepare
 		response["click_paydoc_id"] = jsonReq.ClickPaydocId
 		response["merchant_prepare_id"] = grpcRes.MerchantPrepareId
-		if grpcRes.Params != nil {
-			response["params"] = grpcRes.Params
-		}
+		response["params"] = ensurePrepareParams(grpcRes.Params, h.config.ClickServiceId, jsonReq.ServiceId)
 
 	} else if jsonReq.Action == 2 { // Complete
 		response["click_paydoc_id"] = jsonReq.ClickPaydocId

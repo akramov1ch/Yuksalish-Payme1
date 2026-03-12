@@ -96,8 +96,6 @@ services:
       - TZ=Asia/Tashkent
     networks:
       - yuksalish-net
-    ports:
-      - "9010:9010"
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -134,11 +132,14 @@ services:
     depends_on:
       - payme-service
       - click-service
+      - nbu-service
     ports:
       - "8443:8443"
     environment:
       - PAYME_GRPC_SERVICE_ADDR=payme-service:9000
       - CLICK_GRPC_SERVICE_ADDR=click-service:9001
+      - NBU_SERVICE_ADDR=http://nbu-service:9010
+      - NBU_API_KEY=replace-with-real-nbu-api-key
       - API_GATEWAY_PORT=8443
       - CERT_FILE_PATH=cert.pem
       - KEY_FILE_PATH=key.pem
