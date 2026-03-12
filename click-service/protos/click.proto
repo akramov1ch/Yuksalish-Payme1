@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package click;
+
+option go_package = "./genproto/click";
+
+// Click Service - To'lov tizimi bilan ishlash
+service ClickService {
+    // Action = 0: GetInfo (Foydalanuvchi ma'lumotlarini olish)
+    rpc GetInfo(ClickRequest) returns (ClickResponse);
+
+    // Action = 1: Prepare (To'lovni tekshirish va tayyorlash)
+    rpc Prepare(ClickRequest) returns (ClickResponse);
+    
+    // Action = 2: Complete (To'lovni tasdiqlash va yakunlash)
+    rpc Complete(ClickRequest) returns (ClickResponse);
+
+    // Action = 3: Check (Tranzaksiya holatini tekshirish)
+    rpc Check(ClickRequest) returns (ClickResponse);
+
+    // Action = 4: Compare (Tranzaksiya summasini solishtirish / Reestr)
+    rpc Compare(ClickRequest) returns (ClickResponse);
+}
+
+message ClickRequest {
+    int64 click_trans_id = 1;
+    int64 service_id = 2;
+    int64 click_paydoc_id = 3;
+    string merchant_trans_id = 4; // Bizning account_id (masalan: YM12345)
+    float amount = 5;
+    int64 action = 6;
+    int64 error = 7;
+    string error_note = 8;
+    string sign_time = 9;
+    string sign_string = 10;
+    string merchant_prepare_id = 11; // Complete, Check, Compare so'rovlarida keladi
+    int64 attempt_trans_id = 12;     // Prepare so'rovida keladi
+    string from_date = 13;           // Compare uchun (YYYY-MM-DD HH:mm:ss)
+    string till_date = 14;           // Compare uchun (YYYY-MM-DD HH:mm:ss)
+}
+
+message ClickResponse {
+    int64 click_trans_id = 1;
+    string merchant_trans_id = 2;
+    string merchant_prepare_id = 3; // Prepare, Check, Compare javobida
+    string merchant_confirm_id = 4; // Complete, Check, Compare javobida
+    int64 error = 5;                // 0 = Success
+    string error_note = 6;
+    FiscalData fiscal_data = 7;     // Faqat Prepare (Action=1) da qaytadi
+    map<string, string> params = 8; // GetInfo va Prepare da qaytadi
+    int64 status = 9;               // Faqat Check (Action=3) da qaytadi
+    int64 click_paydoc_id = 10;     // Prepare, Check, Compare da qaytadi
+    int64 attempt_trans_id = 11;    // Prepare, Check da qaytadi
+    
+    // Compare (Action=4) uchun to'lovlar ro'yxati
+    // Key: click_paydoc_id (string sifatida), Value: Tranzaksiya ma'lumotlari
+    map<string, ClickTransactionInfo> requests = 12; 
+}
+
+message ClickTransactionInfo {
+    int64 click_paydoc_id = 1;
+    int64 amount = 2;
+    string merchant_trans_id = 3;
+    string date = 4; // YYYY-MM-DD HH:mm:ss
+}
+
+// Fiskal ma'lumotlar (Online-NKM)
+message FiscalData {
+    repeated FiscalItem items = 1; 
+}
+
+message FiscalItem {
+    string spic = 1;         // MXIK kodi
+    string package_code = 2;
+    int32 vat_percent = 3;   // NDS foizi
+    float price = 4;
+    int32 quantity = 5;
+    string name = 6;         // Chekda chiqadigan nom
+    int32 units = 7;
+}

@@ -1,0 +1,158 @@
+networks:
+  yuksalish-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: yuksalish-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: schooladmin
+      POSTGRES_PASSWORD: strongpassword123
+      POSTGRES_DB: schooldb
+      TZ: Asia/Tashkent
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5450:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U schooladmin -d schooldb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - yuksalish-net
+
+  payme-service:
+    build:
+      context: ./payme
+      dockerfile: Dockerfile
+    container_name: payme-service
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgres://schooladmin:strongpassword123@db:5432/schooldb?sslmode=disable
+      - APP_PORT=9000
+      - BOT_GRPC_SERVICE_ADDR=telegram-bot:50051
+      - TZ=Asia/Tashkent
+    networks:
+      - yuksalish-net
+    ports:
+      - "9000:9000"
+    # --- DNS QO'SHILDI ---
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  click-service:
+    build:
+      context: ./click-service
+      dockerfile: Dockerfile
+    container_name: click-service
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      payme-service:
+        condition: service_started
+    environment:
+      - DATABASE_URL=postgres://schooladmin:strongpassword123@db:5432/schooldb?sslmode=disable
+      - APP_PORT=9001
+      - PAYME_SERVICE_ADDR=payme-service:9000
+      - TZ=Asia/Tashkent
+    networks:
+      - yuksalish-net
+    ports:
+      - "9001:9001"
+    # --- DNS QO'SHILDI ---
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+
+  nbu-service:
+    build:
+      context: ./nbu-service
+      dockerfile: Dockerfile
+    container_name: nbu-service
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      payme-service:
+        condition: service_started
+    environment:
+      - DATABASE_URL=postgres://schooladmin:strongpassword123@db:5432/schooldb?sslmode=disable
+      - APP_PORT=9010
+      - PAYME_SERVICE_ADDR=payme-service:9000
+      - NBU_API_KEY=replace-with-real-nbu-api-key
+      - TZ=Asia/Tashkent
+    networks:
+      - yuksalish-net
+    ports:
+      - "9010:9010"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  telegram-bot:
+    platform: linux/amd64
+    build:
+      context: ./telegram-bot-admin
+      dockerfile: Dockerfile
+    container_name: telegram-bot
+    restart: unless-stopped
+    depends_on:
+      - payme-service
+    env_file:
+      - ./telegram-bot-admin/.env
+    environment:
+      - GRPC_GO_SERVER_ADDRESS=payme-service:9000
+      - TZ=Asia/Tashkent
+    volumes:
+      - ./telegram-bot-admin/database_files:/app/database_files
+    networks:
+      - yuksalish-net
+    # --- DNS QO'SHILDI (ENG MUHIMI SHU) ---
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    restart: unless-stopped
+    depends_on:
+      - payme-service
+      - click-service
+    ports:
+      - "8443:8443"
+    environment:
+      - PAYME_GRPC_SERVICE_ADDR=payme-service:9000
+      - CLICK_GRPC_SERVICE_ADDR=click-service:9001
+      - API_GATEWAY_PORT=8443
+      - CERT_FILE_PATH=cert.pem
+      - KEY_FILE_PATH=key.pem
+      - PAYME_LOGIN=Paycom
+      - PAYME_PASSWORD=W@?KvcG&XcdfRX07XBDZIZV9cY6cZDe6gA?O
+      # Click Sozlamalari (api-gateway/.env dan olindi)
+      - CLICK_SERVICE_ID=90721
+      - CLICK_MERCHANT_ID=52122
+      - CLICK_SECRET_KEY=lzCaij0eXPro8U
+      - CLICK_MERCHANT_USER_ID=72347
+      - TZ=Asia/Tashkent
+    networks:
+      - yuksalish-net
+    # --- DNS QO'SHILDI ---
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
